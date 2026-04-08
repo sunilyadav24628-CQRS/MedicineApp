@@ -1,0 +1,195 @@
+﻿<!DOCTYPE html>
+<html>
+<head>
+    <title>Medicine Tracker</title>
+    <style>
+        body {
+            font-family: Arial;
+        }
+
+        .red {
+            background-color: #ffcccc;
+        }
+
+        .yellow {
+            background-color: #ffffcc;
+        }
+
+        input {
+            margin: 5px;
+            padding: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Add Medicine</h2>
+
+    <input id="name" placeholder="Medicine Name" />
+    <input id="brand" placeholder="Medicine Brand" />
+    <input id="quantity" type="number" placeholder="Quantity" />
+    <input id="price" type="number" step="0.01" placeholder="Price" />
+    <input id="expiry" type="date" />
+    <button onclick="addMedicine()">Add</button>
+
+    <hr />
+
+    <h2>Medicine List</h2>
+
+    <input id="search" placeholder="Search by name..." onkeyup="loadData()" />
+
+    <table border="1" cellpadding="5">
+        <thead>
+            <tr>
+                <th>Name</th>
+                <th>Brand</th>
+                <th>Expiry</th>
+                <th>Quantity</th>
+                <th>Price</th>
+            </tr>
+        </thead>
+        <tbody id="grid"></tbody>
+    </table>
+
+    <script>
+        let currentData = [];
+        async function loadData() {
+
+            let res = await fetch('/api/medicine');
+            let data = await res.json();
+            currentData = data;
+
+            let search = document.getElementById("search").value.toLowerCase();
+
+            let html = "";
+
+            data.filter(x => x.fullName.toLowerCase().includes(search))
+                .forEach((m, index) => {
+
+                    let expiryDate = new Date(m.expiryDate);
+                    let today = new Date();
+
+                    let diffDays = (expiryDate - today) / (1000 * 60 * 60 * 24);
+
+                    let className = "";
+
+                    if (diffDays < 30) className = "red";
+                    else if (m.quantity < 10) className = "yellow";
+
+                    html += `<tr class="${className}">
+                        <td>${m.fullName}</td>
+                        <td>${m.brand}</td>
+                        <td>${m.expiryDate.split('T')[0]}</td>
+                        <td>${m.quantity}</td>
+                        <td>${m.price}</td>
+                        <td>
+                            <button onclick="editMedicine(${index})">Edit</button>
+                            <button onclick="deleteMedicine(${index})">Delete</button>
+                        </td>
+                    </tr>`;
+                });
+
+            document.getElementById("grid").innerHTML = html;
+        }
+
+        async function addMedicine() {
+
+            try {
+                if (!validateForm()) return;
+                let medicine = {
+                    fullName: document.getElementById("name").value,
+                    brand: document.getElementById("brand").value,
+                    quantity: parseInt(document.getElementById("quantity").value),
+                    price: parseFloat(document.getElementById("price").value),
+                    expiryDate: document.getElementById("expiry").value,
+                    notes: ""
+                };
+
+                if (editIndex === -1) {
+                    // ADD
+                    await fetch('/api/medicine', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(medicine)
+                    });
+                } else {
+                    // UPDATE
+                    await fetch(`/api/medicine/${editIndex}`, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(medicine)
+                    });
+
+                    editIndex = -1;
+                }
+
+                clearForm();
+                loadData();
+            } catch (error) {
+                alert("Error: " + error.message);
+            }
+        }
+
+        loadData();
+
+        async function deleteMedicine(index) {
+
+            if (!confirm("Are you sure to delete?")) return;
+
+            await fetch(`/api/medicine/${index}`, {
+                method: 'DELETE'
+            });
+
+            loadData();
+        }
+        let editIndex = -1;
+
+        function editMedicine(index) {
+            let m = currentData[index];
+
+            document.getElementById("name").value = m.fullName;
+            document.getElementById("brand").value = m.brand;
+            document.getElementById("quantity").value = m.quantity;
+            document.getElementById("price").value = m.price;
+            document.getElementById("expiry").value = m.expiryDate.split('T')[0];
+
+            editIndex = index;
+        }
+
+
+        function validateForm() {
+            let name = document.getElementById("name").value;
+            let brand = document.getElementById("brand").value;
+            let quantity = document.getElementById("quantity").value;
+            let price = document.getElementById("price").value;
+            let expiry = document.getElementById("expiry").value;
+
+            if (!name || !brand || !quantity || !price || !expiry) {
+                alert("All fields are required!");
+                return false;
+            }
+
+            if (quantity <= 0) {
+                alert("Quantity must be greater than 0");
+                return false;
+            }
+
+            if (price <= 0) {
+                alert("Price must be greater than 0");
+                return false;
+            }
+
+            return true;
+        }
+
+        function clearForm() {
+            document.getElementById("name").value = "";
+            document.getElementById("brand").value = "";
+            document.getElementById("quantity").value = "";
+            document.getElementById("price").value = "";
+            document.getElementById("expiry").value = "";
+        }
+    </script>
+
+</body>
+</html>
